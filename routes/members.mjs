@@ -41,7 +41,9 @@ publicMembersRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const members = await listPublicMembers();
-    res.setHeader('Cache-Control', 'no-store');
+    // Read-mostly: let Next/CDN reuse this for a minute instead of querying Mongo
+    // on every directory visit.
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json({ members });
   })
 );
@@ -147,7 +149,7 @@ publicMembersRouter.get(
       ? await MemberAchievementModel.find({ memberId: record._id }).sort({ date: -1 }).limit(50).lean()
       : [];
 
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json({
       member: {
         ...member,

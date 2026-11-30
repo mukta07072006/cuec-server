@@ -29,14 +29,63 @@ async function sendEmail({ to, subject, html }) {
   }
 }
 
+function hexToRgb(hex) {
+  const clean = String(hex || '').replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((char) => char + char)
+          .join('')
+      : clean;
+  const value = parseInt(full || '34d399', 16);
+  if (Number.isNaN(value)) return '52,211,153';
+  return `${(value >> 16) & 255},${(value >> 8) & 255},${value & 255}`;
+}
+
+/** Big, boxed applicant name so it never reads as plain body text. */
+function nameBlock(name, accent = '#34d399') {
+  const rgb = hexToRgb(accent);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px"><tr><td style="background:rgba(${rgb},0.08);border:1px solid rgba(${rgb},0.35);border-radius:12px;padding:14px 16px">
+  <p style="margin:0 0 4px;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:${accent}">Applicant name</p>
+  <p style="margin:0;font-size:20px;line-height:1.3;font-weight:800;color:#ffffff">${escapeHtml(name)}</p>
+</td></tr></table>`;
+}
+
+/** Boxed monospace serial number / reference code. */
+function serialBlock(label, value, accent = '#22d3ee') {
+  const rgb = hexToRgb(accent);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px"><tr><td style="background:rgba(${rgb},0.10);border:1px dashed rgba(${rgb},0.55);border-radius:12px;padding:14px 16px">
+  <p style="margin:0 0 4px;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:${accent}">${escapeHtml(label)}</p>
+  <p style="margin:0;font-family:Consolas,Menlo,monospace;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:3px;color:${accent}">${escapeHtml(value)}</p>
+</td></tr></table>`;
+}
+
+/** Highlighted reason callout, used by the rejection emails. */
+function reasonBlock(reason, accent = '#fb7185') {
+  const rgb = hexToRgb(accent);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px"><tr><td style="background:rgba(${rgb},0.10);border-left:4px solid ${accent};border-radius:8px;padding:14px 16px">
+  <p style="margin:0 0 6px;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:${accent}">Reason</p>
+  <p style="margin:0;font-size:15px;line-height:1.6;font-weight:600;color:#ffe4e6">${escapeHtml(reason || 'Not specified.')}</p>
+</td></tr></table>`;
+}
+
 function wrap(title, bodyLines, accent = '#34d399') {
+  const body = bodyLines
+    .map((line) =>
+      /^<(table|div|p|h[1-6])\b/i.test(line)
+        ? line
+        : `<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#cbd5e1">${line}</p>`
+    )
+    .join('');
+
   return `<!doctype html><html><body style="margin:0;background:#05090e;font-family:Segoe UI,Arial,sans-serif;color:#e2e8f0;padding:24px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
   <table role="presentation" width="100%" style="max-width:560px;background:#08121d;border:1px solid #1e293b;border-radius:14px;padding:24px">
   <tr><td>
   <p style="margin:0 0 6px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${accent}">CU Esports Club</p>
   <h1 style="margin:0 0 16px;font-size:20px;color:#ffffff">${escapeHtml(title)}</h1>
-  ${bodyLines.map((line) => `<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#cbd5e1">${line}</p>`).join('')}
+  ${body}
   <p style="margin:20px 0 0;font-size:12px;color:#64748b"><a href="${siteUrl}" style="color:${accent}">${siteUrl}</a></p>
   </td></tr></table></td></tr></table></body></html>`;
 }
@@ -86,9 +135,9 @@ export async function sendApplicationReceivedEmail(recruitment, application) {
     html: wrap(
       'Application received',
       [
-        `Hello <strong>${escapeHtml(application.fullName)}</strong>, your club membership application has been received.`,
-        `Reference: <strong>${escapeHtml(application.memberCode)}</strong> — keep it for future correspondence.`,
-        `Preferred wings: <strong>${escapeHtml(applicationWingLine(application))}</strong>.`,
+        nameBlock(application.fullName, '#22d3ee'),
+        serialBlock('Application serial number', application.memberCode, '#22d3ee'),
+        `Your club membership application has been received. Preferred wings: <strong style="color:#e2e8f0">${escapeHtml(applicationWingLine(application))}</strong>.`,
         'Our executive team is reviewing applications. You will receive another email once your application is approved or if anything needs to change.',
       ],
       '#22d3ee'
@@ -103,12 +152,16 @@ export async function sendApplicationApprovedEmail(recruitment, application) {
   const result = await sendEmail({
     to: application.email,
     subject,
-    html: wrap('Application approved', [
-      `Congratulations <strong>${escapeHtml(application.fullName)}</strong>! Your CU Esports Club membership application has been approved.`,
-      `Member reference: <strong>${escapeHtml(application.memberCode)}</strong>.`,
-      `Assigned wing: <strong>${escapeHtml(applicationWingLine(application))}</strong>.`,
-      'Our team will reach out with onboarding steps, Discord access and your first briefing.',
-    ]),
+    html: wrap(
+      'Application approved',
+      [
+        nameBlock(application.fullName, '#34d399'),
+        serialBlock('Member serial number', application.memberCode, '#34d399'),
+        `Congratulations! Your CU Esports Club membership application has been approved. Assigned wing: <strong style="color:#e2e8f0">${escapeHtml(applicationWingLine(application))}</strong>.`,
+        'Our team will reach out with onboarding steps, Discord access and your first briefing.',
+      ],
+      '#34d399'
+    ),
   });
   return { ...result, subject };
 }
@@ -122,10 +175,10 @@ export async function sendApplicationRejectedEmail(recruitment, application) {
     html: wrap(
       'Application update',
       [
-        `Hello <strong>${escapeHtml(application.fullName)}</strong>, thank you for applying to CU Esports Club.`,
-        'After reviewing this cycle of applications we are unable to offer you a place right now.',
-        `Reason: ${escapeHtml(application.rejectionReason || 'Not specified.')}`,
-        'You are welcome to apply again in the next recruitment cycle.',
+        nameBlock(application.fullName, '#fb7185'),
+        serialBlock('Application serial number', application.memberCode, '#fb7185'),
+        reasonBlock(application.rejectionReason),
+        'Thank you for applying to CU Esports Club. After reviewing this cycle of applications we are unable to offer you a place right now, but you are welcome to apply again in the next recruitment cycle.',
       ],
       '#fb7185'
     ),
