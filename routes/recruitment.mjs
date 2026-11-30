@@ -12,6 +12,11 @@ import {
   logActivity,
 } from '../db.mjs';
 import { ApiError, asyncHandler, rateLimit, requireAdmin, requireApiKey } from '../http.mjs';
+import {
+  sendApplicationApprovedEmail,
+  sendApplicationReceivedEmail,
+  sendApplicationRejectedEmail,
+} from '../email.mjs';
 
 export const recruitmentRouter = Router();
 export const adminApplicationsRouter = Router();
@@ -40,6 +45,7 @@ const DEFAULT_RECRUITMENT = {
     'Prior tournament or production experience is a bonus, but beginners are welcome.',
   ],
   headerImageUrl: '',
+  wingQuestions: [],
 };
 
 export const APPLICATION_DESIGNATIONS = ['HEAD', 'EXECUTIVE', 'ASSOCIATE'];
@@ -75,6 +81,17 @@ recruitmentRouter.put(
     const requirements = Array.isArray(body.requirements)
       ? body.requirements.slice(0, 20).map((item) => sanitizeText(item, 240)).filter(Boolean)
       : [];
+    // Wing-specific questions: only the wing and the question text are stored,
+    // never any applicant data. Answers are collected on /join.
+    const wingQuestions = Array.isArray(body.wingQuestions)
+      ? body.wingQuestions
+          .slice(0, 60)
+          .map((entry) => ({
+            wing: sanitizeText(entry?.wing, 80),
+            question: sanitizeText(entry?.question, 200),
+          }))
+          .filter((entry) => entry.wing && entry.question)
+      : [];
 
     const current = await getRecruitment();
     const updated = await RecruitmentModel.findOneAndUpdate(
@@ -87,6 +104,7 @@ recruitmentRouter.put(
           deadlineLabel: sanitizeText(body.deadlineLabel, 80) || current.deadlineLabel,
           announcement: sanitizeText(body.announcement, 1000, true) || current.announcement,
           openWings,
+          wingQuestions,
           requirements,
           headerImageUrl: sanitizeSafeImageUrl(body.headerImageUrl),
         },
@@ -172,6 +190,31 @@ recruitmentRouter.post(
       );
     }
 
+    // The admin decides which extra questions each first-choice wing asks; the
+    // answers are matched back by question text so the client cannot inject
+    // arbitrary questions into the application record.
+    const activeWingQuestions = (Array.isArray(recruitment.wingQuestions) ? recruitment.wingQuestions : [])
+      .filter((entry) => entry?.wing === wing && entry?.question)
+      .slice(0, 20)
+      .map((entry) => entry.question);
+
+    const submittedWingAnswers = Array.isArray(body.wingAnswers) ? body.wingAnswers.slice(0, 60) : [];
+    const wingAnswers = activeWingQuestions.map((question) => {
+      const match = submittedWingAnswers.find(
+        (entry) => sanitizeText(entry?.question, 200) === question
+      );
+      return { wing, question, answer: sanitizeText(match?.answer, 1000, true) };
+    });
+    const missingWingAnswers = wingAnswers
+      .filter((entry) => !entry.answer)
+      .map((entry) => entry.question);
+    if (missingWingAnswers.length > 0) {
+      throw new ApiError(
+        400,
+        `Please answer every ${wing} wing question: ${missingWingAnswers.join(' | ')}.`
+      );
+    }
+
     const application = await MemberApplicationModel.create({
       memberCode: `CU-${new Date().getFullYear()}-${generateSecureFourDigits()}`,
       fullName,
@@ -192,6 +235,7 @@ recruitmentRouter.post(
       whyJoin,
       weeklyCommitment,
       offlineEvents,
+      wingAnswers,
       status: 'Pending',
     });
 
@@ -199,6 +243,17 @@ recruitmentRouter.post(
       kind: 'application',
       status: 'recorded',
       message: `Club application received: ${application.fullName}`,
+    });
+
+    const receiptEmail = await sendApplicationReceivedEmail(recruitment, application);
+    await logActivity({
+      kind: 'email',
+      status: receiptEmail.sent ? 'sent' : 'failed',
+      message: receiptEmail.sent
+        ? `Application receipt emailed to ${application.fullName}`
+        : `Application receipt email not sent to ${application.fullName}`,
+      recipient: application.email,
+      subject: receiptEmail.subject || '',
     });
 
     res.status(201).json({
@@ -245,12 +300,41 @@ adminApplicationsRouter.patch(
     }
     const rejectionReason = sanitizeText(req.body?.rejectionReason, 1000, true);
 
+    const before = await MemberApplicationModel.findById(id).lean();
+    if (!before) throw new ApiError(404, 'Application not found.');
+
     const updated = await MemberApplicationModel.findByIdAndUpdate(
       id,
       { $set: { status, rejectionReason } },
       { new: true }
     ).lean();
     if (!updated) throw new ApiError(404, 'Application not found.');
+
+    // Mail only on an actual status change, so re-saving the same status does
+    // not spam the applicant.
+    if (before.status !== status) {
+      const recruitment = await getRecruitment();
+      const decisionEmail =
+        status === 'Approved'
+          ? await sendApplicationApprovedEmail(recruitment, updated)
+          : await sendApplicationRejectedEmail(recruitment, { ...updated, rejectionReason });
+
+      await logActivity({
+        kind: 'email',
+        status: decisionEmail.sent ? 'sent' : 'failed',
+        message: decisionEmail.sent
+          ? `Application ${status.toLowerCase()} email sent to ${updated.fullName}`
+          : `Application ${status.toLowerCase()} email not sent to ${updated.fullName}`,
+        recipient: updated.email,
+        subject: decisionEmail.subject || '',
+      });
+    }
+
+    await logActivity({
+      kind: 'application',
+      status: 'recorded',
+      message: `Application ${updated.fullName} marked ${status}`,
+    });
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({ application: { ...updated, _id: String(updated._id) } });

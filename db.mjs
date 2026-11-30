@@ -160,6 +160,19 @@ const RecruitmentSchema = new mongoose.Schema(
     deadlineLabel: { type: String, required: true },
     announcement: { type: String, required: true },
     openWings: { type: [String], default: [] },
+    /** Extra questions asked only to applicants who pick that wing first. */
+    wingQuestions: {
+      type: [
+        new mongoose.Schema(
+          {
+            wing: { type: String, required: true },
+            question: { type: String, required: true, maxlength: 200 },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     requirements: { type: [String], default: [] },
     headerImageUrl: { type: String, default: '' },
   },
@@ -187,6 +200,20 @@ const MemberApplicationSchema = new mongoose.Schema(
     whyJoin: { type: String, default: '', maxlength: 1000 },
     weeklyCommitment: { type: String, default: '', maxlength: 60 },
     offlineEvents: { type: String, default: '', maxlength: 40 },
+    /** Answers to the wing-specific questions active at submission time. */
+    wingAnswers: {
+      type: [
+        new mongoose.Schema(
+          {
+            wing: { type: String, default: '' },
+            question: { type: String, required: true, maxlength: 200 },
+            answer: { type: String, default: '', maxlength: 1000 },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     status: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Pending' },
     rejectionReason: { type: String, default: '', maxlength: 1000 },
   },

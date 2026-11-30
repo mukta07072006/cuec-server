@@ -70,6 +70,69 @@ export function sendRegistrationApprovedEmail(tournament, registration) {
   });
 }
 
+/* ------------------------ Club member applications ----------------------- */
+
+function applicationWingLine(application) {
+  const wings = [application?.wing, application?.preferredWing2].filter(Boolean);
+  return wings.length > 0 ? wings.join(' · ') : 'General membership';
+}
+
+export async function sendApplicationReceivedEmail(recruitment, application) {
+  const subject = 'Application received — CU Esports Club';
+  if (!application?.email) return { sent: false, subject };
+  const result = await sendEmail({
+    to: application.email,
+    subject,
+    html: wrap(
+      'Application received',
+      [
+        `Hello <strong>${escapeHtml(application.fullName)}</strong>, your club membership application has been received.`,
+        `Reference: <strong>${escapeHtml(application.memberCode)}</strong> — keep it for future correspondence.`,
+        `Preferred wings: <strong>${escapeHtml(applicationWingLine(application))}</strong>.`,
+        'Our executive team is reviewing applications. You will receive another email once your application is approved or if anything needs to change.',
+      ],
+      '#22d3ee'
+    ),
+  });
+  return { ...result, subject };
+}
+
+export async function sendApplicationApprovedEmail(recruitment, application) {
+  const subject = 'Welcome to CU Esports Club — application approved';
+  if (!application?.email) return { sent: false, subject };
+  const result = await sendEmail({
+    to: application.email,
+    subject,
+    html: wrap('Application approved', [
+      `Congratulations <strong>${escapeHtml(application.fullName)}</strong>! Your CU Esports Club membership application has been approved.`,
+      `Member reference: <strong>${escapeHtml(application.memberCode)}</strong>.`,
+      `Assigned wing: <strong>${escapeHtml(applicationWingLine(application))}</strong>.`,
+      'Our team will reach out with onboarding steps, Discord access and your first briefing.',
+    ]),
+  });
+  return { ...result, subject };
+}
+
+export async function sendApplicationRejectedEmail(recruitment, application) {
+  const subject = 'CU Esports Club — application update';
+  if (!application?.email) return { sent: false, subject };
+  const result = await sendEmail({
+    to: application.email,
+    subject,
+    html: wrap(
+      'Application update',
+      [
+        `Hello <strong>${escapeHtml(application.fullName)}</strong>, thank you for applying to CU Esports Club.`,
+        'After reviewing this cycle of applications we are unable to offer you a place right now.',
+        `Reason: ${escapeHtml(application.rejectionReason || 'Not specified.')}`,
+        'You are welcome to apply again in the next recruitment cycle.',
+      ],
+      '#fb7185'
+    ),
+  });
+  return { ...result, subject };
+}
+
 export function sendRegistrationRejectedEmail(tournament, registration) {
   if (!registration?.captainEmail) return Promise.resolve({ sent: false });
   return sendEmail({
