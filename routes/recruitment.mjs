@@ -50,6 +50,16 @@ const DEFAULT_RECRUITMENT = {
 
 export const APPLICATION_DESIGNATIONS = ['HEAD', 'EXECUTIVE', 'ASSOCIATE'];
 
+/** Answers offered to Head applicants about being considered for a lower post. */
+export const HEAD_FALLBACK_OPTIONS = [
+  'Yes, I am willing to be considered for either position.',
+  'Yes, but I would prefer Associate.',
+  'Yes, but I would prefer Executive.',
+  'No, I am only interested in the position of Head.',
+];
+
+export const AFFILIATION_OPTIONS = ['Yes', 'No'];
+
 async function getRecruitment() {
   const existing = await RecruitmentModel.findOne({ singletonKey: SINGLETON }).lean();
   if (existing) return existing;
@@ -129,16 +139,16 @@ recruitmentRouter.post(
     const email = sanitizeText(body.email, 160);
     const phone = sanitizeText(body.phone, 32);
     const facebookUrl = sanitizeText(body.facebookUrl, 300);
-    const discordTag = sanitizeText(body.discordTag, 64);
+    const presentAddress = sanitizeText(body.presentAddress, 200);
+    const whatsappNumber = sanitizeText(body.whatsappNumber, 32);
     const primaryGame = sanitizeText(body.primaryGame, 64);
     const wing = sanitizeText(body.wing, 80);
     const preferredWing2 = sanitizeText(body.preferredWing2, 80);
     const designation = sanitizeText(body.designation, 40).toUpperCase();
-    const relevantSkills = sanitizeText(body.relevantSkills, 1000, true);
-    const previousExperience = sanitizeText(body.previousExperience, 1000, true);
-    const whyJoin = sanitizeText(body.whyJoin, 1000, true);
-    const weeklyCommitment = sanitizeText(body.weeklyCommitment, 60);
-    const offlineEvents = sanitizeText(body.offlineEvents, 40);
+    const headSuitability = sanitizeText(body.headSuitability, 1000, true);
+    const headFallback = sanitizeText(body.headFallback, 120);
+    const affiliatedBefore = sanitizeText(body.affiliatedBefore, 10);
+    const affiliationDetails = sanitizeText(body.affiliationDetails, 1000, true);
     const motivation = sanitizeText(body.motivation, 1000, true);
 
     const missing = [
@@ -149,17 +159,13 @@ recruitmentRouter.post(
       ['Email', email],
       ['Number', phone],
       ['Facebook Link', facebookUrl],
-      ['DC ID', discordTag],
+      ['WhatsApp number', whatsappNumber],
+      ['Present address', presentAddress],
       ['Preferred Wing 1', wing],
       ['Preferred Wing 2', preferredWing2],
-      ['Designation', designation],
-      ['Esports Title', primaryGame],
-      ['Relevant skills / experience', relevantSkills],
-      ['Previous club / organization work', previousExperience],
-      ['Why you want to join', whyJoin],
-      ['Weekly commitment', weeklyCommitment],
-      ['Offline campus events', offlineEvents],
-      ['Competitive rank / portfolio', motivation],
+      ['Position applying for', designation],
+      ['Club/organization affiliation', affiliatedBefore],
+      ['What motivates you to join CUEC', motivation],
     ]
       .filter(([, value]) => !value)
       .map(([label]) => label);
@@ -171,7 +177,27 @@ recruitmentRouter.post(
       );
     }
     if (!APPLICATION_DESIGNATIONS.includes(designation)) {
-      throw new ApiError(400, 'Designation must be HEAD, EXECUTIVE, or ASSOCIATE.');
+      throw new ApiError(400, 'Position must be HEAD, EXECUTIVE, or ASSOCIATE.');
+    }
+    if (designation === 'HEAD') {
+      if (!headSuitability) {
+        throw new ApiError(400, 'Please explain why you are suitable for the Head position.');
+      }
+      if (!HEAD_FALLBACK_OPTIONS.includes(headFallback)) {
+        throw new ApiError(
+          400,
+          'Please answer whether you would be considered for Associate or Executive.'
+        );
+      }
+    }
+    if (!AFFILIATION_OPTIONS.includes(affiliatedBefore)) {
+      throw new ApiError(
+        400,
+        'Please answer whether you have been affiliated with a club or organization.'
+      );
+    }
+    if (affiliatedBefore === 'Yes' && !affiliationDetails) {
+      throw new ApiError(400, 'Please mention the club/organization name and your position.');
     }
     if (!isValidSafeEmail(email)) {
       throw new ApiError(400, 'Please provide a valid email address.');
@@ -224,17 +250,17 @@ recruitmentRouter.post(
       email,
       phone,
       facebookUrl,
-      discordTag,
+      presentAddress,
+      whatsappNumber,
       primaryGame,
       wing,
       preferredWing2,
       designation,
+      headSuitability: designation === 'HEAD' ? headSuitability : '',
+      headFallback: designation === 'HEAD' ? headFallback : '',
+      affiliatedBefore,
+      affiliationDetails: affiliatedBefore === 'Yes' ? affiliationDetails : '',
       motivation,
-      relevantSkills,
-      previousExperience,
-      whyJoin,
-      weeklyCommitment,
-      offlineEvents,
       wingAnswers,
       status: 'Pending',
     });

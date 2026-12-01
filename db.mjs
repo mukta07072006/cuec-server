@@ -189,12 +189,23 @@ const MemberApplicationSchema = new mongoose.Schema(
     email: { type: String, required: true },
     phone: { type: String, default: '', maxlength: 32 },
     facebookUrl: { type: String, default: '', maxlength: 300 },
+    presentAddress: { type: String, default: '', maxlength: 200 },
+    whatsappNumber: { type: String, default: '', maxlength: 32 },
+    // Kept for applications submitted with the earlier question set.
     discordTag: { type: String, default: '' },
-    primaryGame: { type: String, required: true },
+    primaryGame: { type: String, default: '', maxlength: 64 },
     wing: { type: String, required: true },
     preferredWing2: { type: String, default: '' },
+    /** HEAD | EXECUTIVE | ASSOCIATE — the post the applicant is applying for. */
     designation: { type: String, default: '', maxlength: 40 },
-    motivation: { type: String, default: '' },
+    /** Head applicants only: why they are suitable for the Head post. */
+    headSuitability: { type: String, default: '', maxlength: 1000 },
+    /** Head applicants only: their answer about a lower post instead. */
+    headFallback: { type: String, default: '', maxlength: 120 },
+    affiliatedBefore: { type: String, default: '', maxlength: 10 },
+    affiliationDetails: { type: String, default: '', maxlength: 1000 },
+    motivation: { type: String, default: '', maxlength: 1000 },
+    // Kept for applications submitted with the earlier question set.
     relevantSkills: { type: String, default: '', maxlength: 1000 },
     previousExperience: { type: String, default: '', maxlength: 1000 },
     whyJoin: { type: String, default: '', maxlength: 1000 },
