@@ -140,7 +140,6 @@ recruitmentRouter.post(
     const phone = sanitizeText(body.phone, 32);
     const facebookUrl = sanitizeText(body.facebookUrl, 300);
     const presentAddress = sanitizeText(body.presentAddress, 200);
-    const whatsappNumber = sanitizeText(body.whatsappNumber, 32);
     const primaryGame = sanitizeText(body.primaryGame, 64);
     const wing = sanitizeText(body.wing, 80);
     const preferredWing2 = sanitizeText(body.preferredWing2, 80);
@@ -159,7 +158,6 @@ recruitmentRouter.post(
       ['Email', email],
       ['Number', phone],
       ['Facebook Link', facebookUrl],
-      ['WhatsApp number', whatsappNumber],
       ['Present address', presentAddress],
       ['Preferred Wing 1', wing],
       ['Preferred Wing 2', preferredWing2],
@@ -251,7 +249,6 @@ recruitmentRouter.post(
       phone,
       facebookUrl,
       presentAddress,
-      whatsappNumber,
       primaryGame,
       wing,
       preferredWing2,

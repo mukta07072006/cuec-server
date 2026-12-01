@@ -190,7 +190,6 @@ const MemberApplicationSchema = new mongoose.Schema(
     phone: { type: String, default: '', maxlength: 32 },
     facebookUrl: { type: String, default: '', maxlength: 300 },
     presentAddress: { type: String, default: '', maxlength: 200 },
-    whatsappNumber: { type: String, default: '', maxlength: 32 },
     // Kept for applications submitted with the earlier question set.
     discordTag: { type: String, default: '' },
     primaryGame: { type: String, default: '', maxlength: 64 },
