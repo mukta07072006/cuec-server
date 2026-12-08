@@ -237,6 +237,8 @@ const ActivityLogSchema = new mongoose.Schema(
     message: { type: String, required: true },
     recipient: { type: String, default: '' },
     subject: { type: String, default: '' },
+    /** Display name of the admin who triggered the action, when known. */
+    actor: { type: String, default: '', maxlength: 120 },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

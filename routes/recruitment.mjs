@@ -13,6 +13,7 @@ import {
 } from '../db.mjs';
 import { ApiError, asyncHandler, rateLimit, requireAdmin, requireApiKey } from '../http.mjs';
 import {
+  sendApplicationAdminMessageEmail,
   sendApplicationApprovedEmail,
   sendApplicationReceivedEmail,
   sendApplicationRejectedEmail,
@@ -322,6 +323,8 @@ adminApplicationsRouter.patch(
       throw new ApiError(400, 'Invalid application status.');
     }
     const rejectionReason = sanitizeText(req.body?.rejectionReason, 1000, true);
+    const adminName = sanitizeText(req.body?.adminName, 80);
+    const actorLine = adminName ? ` by ${adminName}` : '';
 
     const before = await MemberApplicationModel.findById(id).lean();
     if (!before) throw new ApiError(404, 'Application not found.');
@@ -346,21 +349,75 @@ adminApplicationsRouter.patch(
         kind: 'email',
         status: decisionEmail.sent ? 'sent' : 'failed',
         message: decisionEmail.sent
-          ? `Application ${status.toLowerCase()} email sent to ${updated.fullName}`
+          ? `Application ${status.toLowerCase()} email sent to ${updated.fullName}${actorLine}`
           : `Application ${status.toLowerCase()} email not sent to ${updated.fullName}`,
         recipient: updated.email,
         subject: decisionEmail.subject || '',
+        actor: adminName,
       });
     }
 
     await logActivity({
       kind: 'application',
       status: 'recorded',
-      message: `Application ${updated.fullName} marked ${status}`,
+      message: `Application ${updated.fullName} marked ${status}${actorLine}`,
+      actor: adminName,
     });
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({ application: { ...updated, _id: String(updated._id) } });
+  })
+);
+
+/**
+ * Sends a free-form admin message to the applicant, e.g. asking them to fix a
+ * mis-typed student ID or an unreachable email. The admin's name travels in the
+ * request, is printed in the email and is stored on the activity log.
+ */
+adminApplicationsRouter.post(
+  '/:id/email',
+  requireApiKey,
+  requireAdmin,
+  rateLimit('application-email', 20, 60_000),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) throw new ApiError(400, 'Invalid application id.');
+
+    const subject = sanitizeText(req.body?.subject, 140);
+    const message = sanitizeText(req.body?.message, 2000, true);
+    const adminName = sanitizeText(req.body?.adminName, 80) || 'CUEC admin';
+    if (!subject) throw new ApiError(400, 'An email subject is required.');
+    if (!message) throw new ApiError(400, 'An email message is required.');
+
+    const application = await MemberApplicationModel.findById(id).lean();
+    if (!application) throw new ApiError(404, 'Application not found.');
+    if (!application.email) throw new ApiError(400, 'This application has no email address.');
+
+    const sent = await sendApplicationAdminMessageEmail(application, {
+      subject,
+      message,
+      adminName,
+    });
+
+    await logActivity({
+      kind: 'email',
+      status: sent.sent ? 'sent' : 'failed',
+      message: sent.sent
+        ? `${adminName} emailed ${application.fullName} about their application`
+        : `${adminName} could not email ${application.fullName}`,
+      recipient: application.email,
+      subject: sent.subject || subject,
+      actor: adminName,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    if (!sent.sent) {
+      throw new ApiError(
+        502,
+        'The email could not be sent. Check the mail configuration and try again.'
+      );
+    }
+    res.json({ sent: true, subject: sent.subject || subject });
   })
 );
 

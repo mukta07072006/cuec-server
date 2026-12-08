@@ -186,6 +186,38 @@ export async function sendApplicationRejectedEmail(recruitment, application) {
   return { ...result, subject };
 }
 
+/**
+ * Free-form message from an admin to an applicant (e.g. "your student ID looks
+ * wrong, please send the correct one"). The admin's name is printed in the
+ * email and kept in the activity log.
+ */
+export async function sendApplicationAdminMessageEmail(
+  application,
+  { subject, message, adminName }
+) {
+  const safeSubject = subject || 'Message about your CUEC membership application';
+  if (!application?.email) return { sent: false, subject: safeSubject };
+
+  const bodyLines = [
+    nameBlock(application.fullName, '#22d3ee'),
+    serialBlock('Application serial number', application.memberCode, '#22d3ee'),
+    `<div style="margin:0 0 14px;padding:14px 16px;background:#05090e;border:1px solid #1e293b;border-radius:10px;font-size:14px;line-height:1.65;color:#e2e8f0;white-space:pre-line">${escapeHtml(message)}</div>`,
+    'Reply to this email if anything is unclear or you have already fixed the issue.',
+  ];
+  if (adminName) {
+    bodyLines.push(
+      `<p style="margin:14px 0 0;font-size:12px;color:#94a3b8">Sent by <strong style="color:#e2e8f0">${escapeHtml(adminName)}</strong> · CU Esports Club admin team</p>`
+    );
+  }
+
+  const result = await sendEmail({
+    to: application.email,
+    subject: safeSubject,
+    html: wrap('Message from the CU Esports Club team', bodyLines, '#22d3ee'),
+  });
+  return { ...result, subject: safeSubject };
+}
+
 export function sendRegistrationRejectedEmail(tournament, registration) {
   if (!registration?.captainEmail) return Promise.resolve({ sent: false });
   return sendEmail({
