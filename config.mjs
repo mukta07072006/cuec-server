@@ -102,10 +102,24 @@ export const allowedOrigins = trim(process.env.ALLOWED_ORIGINS || 'http://localh
 /** Cloudinary/Resend are optional: the API degrades cleanly when unset. */
 export const resendApiKey = trim(process.env.RESEND_API_KEY);
 export const emailFrom = trim(process.env.EMAIL_FROM) || 'CU Esports Club <no-reply@cuec.club>';
-export const siteUrl = trim(process.env.SITE_URL) || 'http://localhost:3000';
-/** Logo shown at the top of every email. Defaults to the club logo on the site. */
-export const emailLogoUrl =
-  trim(process.env.EMAIL_LOGO_URL) || `${siteUrl.replace(/\/$/, '')}/assets/CUEC.png`;
+const rawSiteUrl = trim(process.env.SITE_URL);
+const isLocalUrl = (value) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(value);
+// In production a missing or localhost SITE_URL would put localhost links in
+// emails, so it falls back to the live site domain.
+export const siteUrl =
+  rawSiteUrl && !(isProduction && isLocalUrl(rawSiteUrl))
+    ? rawSiteUrl
+    : isProduction
+      ? 'https://cuec.club'
+      : 'http://localhost:3000';
+/** Logo shown at the top of every email. Email clients need a public https URL. */
+const configuredLogoUrl = trim(process.env.EMAIL_LOGO_URL);
+const logoBase = /^https:\/\/\S+/i.test(siteUrl)
+  ? siteUrl.replace(/\/+$/, '')
+  : 'https://cuec.club';
+export const emailLogoUrl = /^https:\/\/\S+$/i.test(configuredLogoUrl)
+  ? configuredLogoUrl
+  : `${logoBase}/assets/CUEC.png`;
 
 /** Cloudinary (tournament banners + member ID photos). Optional but needed for uploads. */
 export const cloudinaryCloudName = trim(process.env.CLOUDINARY_CLOUD_NAME);

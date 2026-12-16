@@ -67,7 +67,26 @@ async function sendEmailBatch(messages) {
 /* ------------------------- Minimal light theme ------------------------- */
 
 function logoBlock() {
-  return `<img src="${escapeHtml(emailLogoUrl)}" alt="CU Esports Club logo" width="64" height="64" style="display:block;width:64px;height:64px;border:0;outline:none;text-decoration:none;margin:0 0 12px" />`;
+  return `<img src="${escapeHtml(emailLogoUrl)}" alt="CU Esports Club" width="64" height="64" style="display:block;width:64px;height:64px;border:0;outline:none;text-decoration:none;margin:0 0 12px" />`;
+}
+
+/** White card on a light background. Table layout keeps text inside the card on mobile. */
+function emailShell(innerHtml) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f9fafb">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#f9fafb">
+    <tr>
+      <td align="center" style="padding:32px 16px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px">
+          <tr>
+            <td style="padding:32px;box-sizing:border-box;font-family:${FONT_STACK};font-size:15px;line-height:1.6;color:#374151">
+              ${innerHtml}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body></html>`;
 }
 
 /** Boxed applicant name so it never reads as plain body text. */
@@ -108,15 +127,14 @@ function wrap(title, bodyLines) {
     )
     .join('');
 
-  return `<!doctype html><html><body style="margin:0;background:#f9fafb;padding:32px 16px;font-family:${FONT_STACK}">
-  <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:32px;font-size:15px;line-height:1.6;color:#374151">
+  return emailShell(`
     ${logoBlock()}
     <p style="margin:0 0 24px;font-size:13px;color:#6b7280">CU Esports Club</p>
     <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827">${escapeHtml(title)}</h1>
     ${body}
     <p style="margin:28px 0 0;font-size:15px;color:#111827">Best regards,<br>CU Esports Club</p>
     <p style="margin:12px 0 0;font-size:12px;color:#9ca3af"><a href="${escapeHtml(siteUrl)}" style="color:#6b7280">${escapeHtml(siteUrl)}</a></p>
-  </div></body></html>`;
+  `);
 }
 
 export function sendRegistrationReceivedEmail(tournament, registration) {
@@ -187,28 +205,25 @@ function interviewEmailHtml(application, interview) {
       <td style="padding:10px 0;border-bottom:1px solid #e5e7eb;color:#111827">${escapeHtml(value)}</td>
     </tr>`;
 
-  return `
-  <div style="background:#f9fafb;padding:32px 16px;font-family:${FONT_STACK}">
-    <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:32px;font-size:15px;line-height:1.6;color:#374151">
-      ${logoBlock()}
-      <p style="margin:0 0 24px;font-size:13px;color:#6b7280">CU Esports Club</p>
-      <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827">You’re invited to an interview</h1>
-      <p style="margin:0 0 16px">Hi ${escapeHtml(application.fullName)},</p>
-      <p style="margin:0 0 24px">Your application has been approved. The next step is a short interview with our team.</p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin-bottom:24px">
-        ${row('Date', interview.date)}
-        ${row('Time', interview.time)}
-        ${row('Venue', interview.venue)}
-        ${row('Wing', applicationWingLine(application))}
-        ${row('Serial number', application.memberCode)}
-      </table>
-      <p style="margin:0 0 24px">Please arrive 10 minutes early and keep your serial number handy. If you can’t attend, reply to this email.</p>
-      <p style="margin:0 0 12px;color:#111827"><strong>Everyone must join our WhatsApp group.</strong> Further updates will be given there.</p>
-      <p style="margin:0 0 8px"><a href="https://chat.whatsapp.com/L1YjA55hFeE2FL1saepomH" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-size:14px">Join WhatsApp group</a></p>
-      <p style="margin:0 0 24px;font-size:13px;color:#6b7280;word-break:break-all">https://chat.whatsapp.com/L1YjA55hFeE2FL1saepomH</p>
-      <p style="margin:0;color:#111827">Best regards,<br>CU Esports Club</p>
-    </div>
-  </div>`;
+  return emailShell(`
+    ${logoBlock()}
+    <p style="margin:0 0 24px;font-size:13px;color:#6b7280">CU Esports Club</p>
+    <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827">You’re invited to an interview</h1>
+    <p style="margin:0 0 16px;color:#374151">Hi ${escapeHtml(application.fullName)},</p>
+    <p style="margin:0 0 24px;color:#374151">Your application has been approved. The next step is a short interview with our team.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:24px">
+      ${row('Date', interview.date)}
+      ${row('Time', interview.time)}
+      ${row('Venue', interview.venue)}
+      ${row('Wing', applicationWingLine(application))}
+      ${row('Serial number', application.memberCode)}
+    </table>
+    <p style="margin:0 0 24px;color:#374151">Please arrive 10 minutes early and keep your serial number handy. If you can’t attend, reply to this email.</p>
+    <p style="margin:0 0 12px;color:#111827"><strong>Everyone must join our WhatsApp group.</strong> Further updates will be given there.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px"><tr><td bgcolor="#111827" style="background:#111827;border-radius:6px"><a href="https://chat.whatsapp.com/L1YjA55hFeE2FL1saepomH" style="display:inline-block;padding:10px 20px;font-size:14px;color:#ffffff;text-decoration:none;border-radius:6px">Join WhatsApp group</a></td></tr></table>
+    <p style="margin:0 0 24px;font-size:13px;color:#6b7280;word-break:break-all">https://chat.whatsapp.com/L1YjA55hFeE2FL1saepomH</p>
+    <p style="margin:0;color:#111827">Best regards,<br>CU Esports Club</p>
+  `);
 }
 
 export async function sendApplicationApprovedEmail(recruitment, application, interview) {
