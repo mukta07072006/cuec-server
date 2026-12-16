@@ -10,7 +10,10 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    // Gmail can clip short emails that contain non-ASCII characters.
+    // Encode them as HTML entities so the HTML source stays pure ASCII.
+    .replace(/[^\x00-\x7F]/gu, (char) => `&#${char.codePointAt(0)};`);
 }
 
 async function sendEmail({ to, subject, html }) {
@@ -141,10 +144,10 @@ export function sendRegistrationReceivedEmail(tournament, registration) {
   if (!registration?.captainEmail) return Promise.resolve({ sent: false });
   return sendEmail({
     to: registration.captainEmail,
-    subject: `Registration received — ${tournament.name}`,
+    subject: `Registration received - ${tournament.name}`,
     html: wrap('Registration received', [
       `Team <strong style="color:#111827">${escapeHtml(registration.name)} [${escapeHtml(registration.tag)}]</strong> is registered for <strong style="color:#111827">${escapeHtml(tournament.name)}</strong>.`,
-      `Pass code: <strong style="color:#111827">${escapeHtml(registration.passCode)}</strong> — keep it safe, you need it at check-in.`,
+      `Pass code: <strong style="color:#111827">${escapeHtml(registration.passCode)}</strong> &mdash; keep it safe, you need it at check-in.`,
       'An admin will review your roster and approve it before the bracket is published.',
     ]),
   });
@@ -154,7 +157,7 @@ export function sendRegistrationApprovedEmail(tournament, registration) {
   if (!registration?.captainEmail) return Promise.resolve({ sent: false });
   return sendEmail({
     to: registration.captainEmail,
-    subject: `Approved — ${tournament.name}`,
+    subject: `Approved - ${tournament.name}`,
     html: wrap('Roster approved', [
       `Team <strong style="color:#111827">${escapeHtml(registration.name)}</strong> is confirmed for <strong style="color:#111827">${escapeHtml(tournament.name)}</strong>.`,
       `${escapeHtml(tournament.checkInLabel || 'Check-in opens 30 minutes before the match.')}`,
@@ -166,7 +169,7 @@ export function sendRegistrationRejectedEmail(tournament, registration) {
   if (!registration?.captainEmail) return Promise.resolve({ sent: false });
   return sendEmail({
     to: registration.captainEmail,
-    subject: `Registration needs changes — ${tournament.name}`,
+    subject: `Registration needs changes - ${tournament.name}`,
     html: wrap('Registration needs changes', [
       `Team <strong style="color:#111827">${escapeHtml(registration.name)}</strong> could not be approved for <strong style="color:#111827">${escapeHtml(tournament.name)}</strong>.`,
       reasonBlock(registration.rejectionReason),
@@ -183,7 +186,7 @@ function applicationWingLine(application) {
 }
 
 export async function sendApplicationReceivedEmail(recruitment, application) {
-  const subject = 'Application received — CU Esports Club';
+  const subject = 'Application received - CU Esports Club';
   if (!application?.email) return { sent: false, subject };
   const result = await sendEmail({
     to: application.email,
@@ -198,6 +201,10 @@ export async function sendApplicationReceivedEmail(recruitment, application) {
   return { ...result, subject };
 }
 
+function sentStamp() {
+  return `${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC`;
+}
+
 function interviewEmailHtml(application, interview) {
   const row = (label, value) => `
     <tr>
@@ -208,7 +215,7 @@ function interviewEmailHtml(application, interview) {
   return emailShell(`
     ${logoBlock()}
     <p style="margin:0 0 24px;font-size:13px;color:#6b7280">CU Esports Club</p>
-    <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827">You’re invited to an interview</h1>
+    <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827">You&rsquo;re invited to an interview</h1>
     <p style="margin:0 0 16px;color:#374151">Hi ${escapeHtml(application.fullName)},</p>
     <p style="margin:0 0 24px;color:#374151">Your application has been approved. The next step is a short interview with our team.</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:24px">
@@ -218,11 +225,12 @@ function interviewEmailHtml(application, interview) {
       ${row('Wing', applicationWingLine(application))}
       ${row('Serial number', application.memberCode)}
     </table>
-    <p style="margin:0 0 24px;color:#374151">Please arrive 10 minutes early and keep your serial number handy. If you can’t attend, reply to this email.</p>
+    <p style="margin:0 0 24px;color:#374151">Please arrive 10 minutes early and keep your serial number handy. If you can&rsquo;t attend, reply to this email.</p>
     <p style="margin:0 0 12px;color:#111827"><strong>Everyone must join our WhatsApp group.</strong> Further updates will be given there.</p>
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px"><tr><td bgcolor="#111827" style="background:#111827;border-radius:6px"><a href="https://chat.whatsapp.com/L1YjA55hFeE2FL1saepomH" style="display:inline-block;padding:10px 20px;font-size:14px;color:#ffffff;text-decoration:none;border-radius:6px">Join WhatsApp group</a></td></tr></table>
     <p style="margin:0 0 24px;font-size:13px;color:#6b7280;word-break:break-all">https://chat.whatsapp.com/L1YjA55hFeE2FL1saepomH</p>
     <p style="margin:0;color:#111827">Best regards,<br>CU Esports Club</p>
+    <p style="margin:16px 0 0;font-size:12px;color:#9ca3af">Ref ${escapeHtml(application.memberCode)} &middot; sent ${sentStamp()}</p>
   `);
 }
 
@@ -278,7 +286,7 @@ export async function sendApplicationApprovedBatchEmail(applications, interview)
 }
 
 export async function sendApplicationRejectedEmail(recruitment, application) {
-  const subject = 'CU Esports Club — application update';
+  const subject = 'CU Esports Club - application update';
   if (!application?.email) return { sent: false, subject };
   const result = await sendEmail({
     to: application.email,
@@ -313,7 +321,7 @@ export async function sendApplicationAdminMessageEmail(
   ];
   if (adminName) {
     bodyLines.push(
-      `<p style="margin:14px 0 0;font-size:12px;color:#6b7280">Sent by <strong style="color:#111827">${escapeHtml(adminName)}</strong> · CU Esports Club admin team</p>`
+      `<p style="margin:14px 0 0;font-size:12px;color:#6b7280">Sent by <strong style="color:#111827">${escapeHtml(adminName)}</strong> &middot; CU Esports Club admin team</p>`
     );
   }
 
@@ -344,7 +352,7 @@ export async function sendApplicationBatchEmail(
     ? `<div style="margin:0 0 16px"><img src="${escapeHtml(imageUrl)}" alt="CU Esports Club" width="512" style="display:block;width:100%;max-width:512px;height:auto;border:1px solid #e5e7eb;border-radius:8px" /></div>`
     : '';
   const senderLine = adminName
-    ? `<p style="margin:14px 0 0;font-size:12px;color:#6b7280">Sent by <strong style="color:#111827">${escapeHtml(adminName)}</strong> · CU Esports Club admin team</p>`
+    ? `<p style="margin:14px 0 0;font-size:12px;color:#6b7280">Sent by <strong style="color:#111827">${escapeHtml(adminName)}</strong> &middot; CU Esports Club admin team</p>`
     : '';
 
   const messages = recipients.map((application) => ({
