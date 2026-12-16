@@ -76,6 +76,12 @@ function hexToRgb(hex) {
   return `${(value >> 16) & 255},${(value >> 8) & 255},${value & 255}`;
 }
 
+await sendApplicationApprovedEmail(recruitment, application, {
+  date: 'Sunday, 20 December 2026', // example values
+  time: '3:00 PM',
+  venue: 'Your venue here',
+});
+
 /** Big, boxed applicant name so it never reads as plain body text. */
 function nameBlock(name, accent = '#34d399') {
   const rgb = hexToRgb(accent);
@@ -179,26 +185,45 @@ export async function sendApplicationReceivedEmail(recruitment, application) {
   return { ...result, subject };
 }
 
-export async function sendApplicationApprovedEmail(recruitment, application) {
-  const subject = 'Welcome to CU Esports Club — application approved';
+export async function sendApplicationApprovedEmail(recruitment, application, interview) {
+  const subject = 'CU Esports Club: your interview invitation';
   if (!application?.email) return { sent: false, subject };
-  const result = await sendEmail({
-    to: application.email,
-    subject,
-    html: wrap(
-      'Application approved',
-      [
-        nameBlock(application.fullName, '#34d399'),
-        serialBlock('Member serial number', application.memberCode, '#34d399'),
-        `Congratulations! Your CU Esports Club membership application has been approved. Assigned wing: <strong style="color:#e2e8f0">${escapeHtml(applicationWingLine(application))}</strong>.`,
-        'Our team will reach out with onboarding steps, Discord access and your first briefing.',
-      ],
-      '#34d399'
-    ),
-  });
+  // Don't send an invitation with missing details
+  if (!interview?.date || !interview?.time || !interview?.venue) {
+    return { sent: false, subject };
+  }
+
+  const row = (label, value) => `
+    <tr>
+      <td style="padding:10px 0;border-bottom:1px solid #e5e7eb;color:#6b7280;width:120px;vertical-align:top">${label}</td>
+      <td style="padding:10px 0;border-bottom:1px solid #e5e7eb;color:#111827">${escapeHtml(value)}</td>
+    </tr>`;
+
+  const html = `
+  <div style="background:#f9fafb;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif">
+    <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:32px;font-size:15px;line-height:1.6;color:#374151">
+      <p style="margin:0 0 24px;font-size:13px;color:#6b7280">CU Esports Club</p>
+      <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827">You’re invited to an interview</h1>
+      <p style="margin:0 0 16px">Hi ${escapeHtml(application.fullName)},</p>
+      <p style="margin:0 0 24px">Your application has been approved. The next step is a short interview with our team.</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin-bottom:24px">
+        ${row('Date', interview.date)}
+        ${row('Time', interview.time)}
+        ${row('Venue', interview.venue)}
+        ${row('Wing', applicationWingLine(application))}
+        ${row('Serial number', application.memberCode)}
+      </table>
+      <p style="margin:0 0 24px">Please arrive 10 minutes early and keep your serial number handy. If you can’t attend, reply to this email.</p>
+      <p style="margin:0 0 12px;color:#111827"><strong>Everyone must join our WhatsApp group.</strong> Further updates will be given there.</p>
+      <p style="margin:0 0 8px"><a href="https://chat.whatsapp.com/L1YjA55hFeE2FL1saepomH" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-size:14px">Join WhatsApp group</a></p>
+      <p style="margin:0 0 24px;font-size:13px;color:#6b7280;word-break:break-all">https://chat.whatsapp.com/L1YjA55hFeE2FL1saepomH</p>
+      <p style="margin:0;color:#111827">Best regards,<br>CU Esports Club</p>
+    </div>
+  </div>`;
+
+  const result = await sendEmail({ to: application.email, subject, html });
   return { ...result, subject };
 }
-
 export async function sendApplicationRejectedEmail(recruitment, application) {
   const subject = 'CU Esports Club — application update';
   if (!application?.email) return { sent: false, subject };
