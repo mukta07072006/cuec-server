@@ -217,7 +217,15 @@ function interviewEmailHtml(application, interview) {
     <p style="margin:0 0 24px;font-size:13px;color:#6b7280">CU Esports Club</p>
     <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#111827">You&rsquo;re invited to an interview</h1>
     <p style="margin:0 0 16px;color:#374151">Hi ${escapeHtml(application.fullName)},</p>
-    <p style="margin:0 0 24px;color:#374151">Your application has been approved. The next step is a short interview with our team.</p>
+    <p style="margin:0 0 16px;color:#374151">Congratulations on making it to the interview round of <strong style="color:#111827">CUEC: THE BETA ERA</strong>! You&rsquo;re now one step closer to becoming a part of the Chittagong University eSports Club.</p>
+    <div style="margin:0 0 24px;padding:14px 16px;background:#fef9c3;border:1px solid #fde68a;border-left:3px solid #eab308;border-radius:8px">
+      <p style="margin:0 0 8px;color:#111827"><strong>A few things to remember:</strong></p>
+      <ol style="margin:0;padding-left:20px;color:#374151">
+        <li style="margin:0 0 6px">Keep your camera turned on during the interview.</li>
+        <li style="margin:0 0 6px">Make sure you&rsquo;re seated in a quiet place with minimal background noise.</li>
+        <li style="margin:0">Check your internet connection, microphone, and camera beforehand.</li>
+      </ol>
+    </div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:24px">
       ${row('Date', interview.date)}
       ${row('Time', interview.time)}
