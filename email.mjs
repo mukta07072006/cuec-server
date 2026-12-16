@@ -180,28 +180,12 @@ export async function sendApplicationReceivedEmail(recruitment, application) {
 }
 
 export async function sendApplicationApprovedEmail(recruitment, application, interview) {
-  if (!application?.email) return { sent: false, subject: 'CU Esports Club: your interview invitation' };
-  // Without interview details, send the plain approval email instead.
-  if (!interview?.date || !interview?.time || !interview?.venue) {
-    const subject = 'Welcome to CU Esports Club — application approved';
-    const result = await sendEmail({
-      to: application.email,
-      subject,
-      html: wrap(
-        'Application approved',
-        [
-          nameBlock(application.fullName, '#34d399'),
-          serialBlock('Member serial number', application.memberCode, '#34d399'),
-          `Congratulations! Your CU Esports Club membership application has been approved. Assigned wing: <strong style="color:#e2e8f0">${escapeHtml(applicationWingLine(application))}</strong>.`,
-          'Our team will reach out with onboarding steps, Discord access and your first briefing.',
-        ],
-        '#34d399'
-      ),
-    });
-    return { ...result, subject };
-  }
-
   const subject = 'CU Esports Club: your interview invitation';
+  if (!application?.email) return { sent: false, subject };
+  // Don't send an invitation with missing details
+  if (!interview?.date || !interview?.time || !interview?.venue) {
+    return { sent: false, subject };
+  }
 
   const row = (label, value) => `
     <tr>
