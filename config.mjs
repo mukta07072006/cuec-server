@@ -103,6 +103,9 @@ export const allowedOrigins = trim(process.env.ALLOWED_ORIGINS || 'http://localh
 export const resendApiKey = trim(process.env.RESEND_API_KEY);
 export const emailFrom = trim(process.env.EMAIL_FROM) || 'CU Esports Club <no-reply@cuec.club>';
 export const siteUrl = trim(process.env.SITE_URL) || 'http://localhost:3000';
+/** Logo shown at the top of every email. Defaults to the club logo on the site. */
+export const emailLogoUrl =
+  trim(process.env.EMAIL_LOGO_URL) || `${siteUrl.replace(/\/$/, '')}/assets/CUEC.png`;
 
 /** Cloudinary (tournament banners + member ID photos). Optional but needed for uploads. */
 export const cloudinaryCloudName = trim(process.env.CLOUDINARY_CLOUD_NAME);

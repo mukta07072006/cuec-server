@@ -14,6 +14,7 @@ import {
 import { ApiError, asyncHandler, rateLimit, requireAdmin, requireApiKey } from '../http.mjs';
 import {
   sendApplicationAdminMessageEmail,
+  sendApplicationApprovedBatchEmail,
   sendApplicationApprovedEmail,
   sendApplicationBatchEmail,
   sendApplicationReceivedEmail,
@@ -457,6 +458,90 @@ adminApplicationsRouter.post(
       failed: result.failed,
       total: result.total,
       subject: result.subject,
+    });
+  })
+);
+
+const BATCH_APPROVE_MAX_RECIPIENTS = 300;
+
+/**
+ * Approves many applications at once with one shared interview date, time and
+ * venue. Each applicant whose status changes to Approved gets the interview
+ * invitation email. Already-approved applicants are skipped.
+ */
+adminApplicationsRouter.post(
+  '/approve-batch',
+  requireApiKey,
+  requireAdmin,
+  rateLimit('application-approve-batch', 6, 60_000),
+  asyncHandler(async (req, res) => {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = [
+      ...new Set(
+        rawIds.filter((id) => typeof id === 'string' && mongoose.Types.ObjectId.isValid(id))
+      ),
+    ];
+    if (ids.length === 0) throw new ApiError(400, 'Select at least one application.');
+    if (ids.length > BATCH_APPROVE_MAX_RECIPIENTS) {
+      throw new ApiError(
+        400,
+        `You can approve up to ${BATCH_APPROVE_MAX_RECIPIENTS} applicants at once.`
+      );
+    }
+
+    const interview = {
+      date: sanitizeText(req.body?.interviewDate, 80),
+      time: sanitizeText(req.body?.interviewTime, 80),
+      venue: sanitizeText(req.body?.interviewVenue, 120),
+    };
+    if (!interview.date || !interview.time || !interview.venue) {
+      throw new ApiError(400, 'Interview date, time and venue are required.');
+    }
+
+    const adminName = sanitizeText(req.body?.adminName, 80);
+    const actorLine = adminName ? ` by ${adminName}` : '';
+
+    const applications = await MemberApplicationModel.find({ _id: { $in: ids } }).lean();
+    if (applications.length === 0) throw new ApiError(404, 'Applications not found.');
+
+    const toApprove = applications.filter((application) => application.status !== 'Approved');
+    await MemberApplicationModel.updateMany(
+      { _id: { $in: applications.map((application) => application._id) } },
+      { $set: { status: 'Approved', rejectionReason: '' } }
+    );
+
+    const emailResult = await sendApplicationApprovedBatchEmail(toApprove, interview);
+
+    if (toApprove.length > 0) {
+      await logActivity({
+        kind: 'email',
+        status: emailResult.sent > 0 ? 'sent' : 'failed',
+        message:
+          emailResult.sent > 0
+            ? `Interview invitation sent to ${emailResult.sent} approved applicant${emailResult.sent === 1 ? '' : 's'}${emailResult.failed > 0 ? ` (${emailResult.failed} failed)` : ''}${actorLine}`
+            : `Interview invitation could not be sent to ${emailResult.total} approved applicant${emailResult.total === 1 ? '' : 's'}${actorLine}`,
+        recipient:
+          emailResult.total === 1 && toApprove[0].email
+            ? toApprove[0].email
+            : `${emailResult.total} applicants`,
+        subject: emailResult.subject,
+        actor: adminName,
+      });
+    }
+
+    await logActivity({
+      kind: 'application',
+      status: 'recorded',
+      message: `Approved ${toApprove.length} application${toApprove.length === 1 ? '' : 's'} at once${actorLine}`,
+      actor: adminName,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      approved: toApprove.length,
+      sent: emailResult.sent,
+      failed: emailResult.failed,
+      skipped: applications.length - toApprove.length,
     });
   })
 );
