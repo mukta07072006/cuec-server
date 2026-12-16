@@ -33,8 +33,7 @@ async function resolveTournament(identifier) {
     ? { $or: [{ _id: clean }, { slug: clean }] }
     : { slug: clean };
   const tournament = await TournamentModel.findOne({
-    ...query,
-    $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+    $and: [query, { $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }] }],
   }).lean();
   return tournament;
 }

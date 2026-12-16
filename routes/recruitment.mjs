@@ -341,9 +341,14 @@ adminApplicationsRouter.patch(
     // not spam the applicant.
     if (before.status !== status) {
       const recruitment = await getRecruitment();
+      const interview = {
+        date: sanitizeText(req.body?.interviewDate, 80),
+        time: sanitizeText(req.body?.interviewTime, 80),
+        venue: sanitizeText(req.body?.interviewVenue, 120),
+      };
       const decisionEmail =
         status === 'Approved'
-          ? await sendApplicationApprovedEmail(recruitment, updated)
+          ? await sendApplicationApprovedEmail(recruitment, updated, interview)
           : await sendApplicationRejectedEmail(recruitment, { ...updated, rejectionReason });
 
       await logActivity({

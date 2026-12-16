@@ -76,12 +76,6 @@ function hexToRgb(hex) {
   return `${(value >> 16) & 255},${(value >> 8) & 255},${value & 255}`;
 }
 
-await sendApplicationApprovedEmail(recruitment, application, {
-  date: 'Sunday, 20 December 2026', // example values
-  time: '3:00 PM',
-  venue: 'Your venue here',
-});
-
 /** Big, boxed applicant name so it never reads as plain body text. */
 function nameBlock(name, accent = '#34d399') {
   const rgb = hexToRgb(accent);
@@ -186,12 +180,28 @@ export async function sendApplicationReceivedEmail(recruitment, application) {
 }
 
 export async function sendApplicationApprovedEmail(recruitment, application, interview) {
-  const subject = 'CU Esports Club: your interview invitation';
-  if (!application?.email) return { sent: false, subject };
-  // Don't send an invitation with missing details
+  if (!application?.email) return { sent: false, subject: 'CU Esports Club: your interview invitation' };
+  // Without interview details, send the plain approval email instead.
   if (!interview?.date || !interview?.time || !interview?.venue) {
-    return { sent: false, subject };
+    const subject = 'Welcome to CU Esports Club — application approved';
+    const result = await sendEmail({
+      to: application.email,
+      subject,
+      html: wrap(
+        'Application approved',
+        [
+          nameBlock(application.fullName, '#34d399'),
+          serialBlock('Member serial number', application.memberCode, '#34d399'),
+          `Congratulations! Your CU Esports Club membership application has been approved. Assigned wing: <strong style="color:#e2e8f0">${escapeHtml(applicationWingLine(application))}</strong>.`,
+          'Our team will reach out with onboarding steps, Discord access and your first briefing.',
+        ],
+        '#34d399'
+      ),
+    });
+    return { ...result, subject };
   }
+
+  const subject = 'CU Esports Club: your interview invitation';
 
   const row = (label, value) => `
     <tr>
