@@ -15,6 +15,7 @@ import { ApiError, asyncHandler, rateLimit, requireAdmin, requireApiKey } from '
 import {
   sendApplicationAdminMessageEmail,
   sendApplicationApprovedEmail,
+  sendApplicationBatchEmail,
   sendApplicationReceivedEmail,
   sendApplicationRejectedEmail,
 } from '../email.mjs';
@@ -366,6 +367,92 @@ adminApplicationsRouter.patch(
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({ application: { ...updated, _id: String(updated._id) } });
+  })
+);
+
+const BATCH_EMAIL_MAX_RECIPIENTS = 300;
+
+/**
+ * Sends one designed email (optional image + shared text) to many applicants
+ * at once. Each recipient gets a personal copy with their own name and serial
+ * number. One activity log entry records how many emails the admin sent.
+ */
+adminApplicationsRouter.post(
+  '/email-batch',
+  requireApiKey,
+  requireAdmin,
+  rateLimit('application-batch-email', 6, 60_000),
+  asyncHandler(async (req, res) => {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = [
+      ...new Set(
+        rawIds.filter((id) => typeof id === 'string' && mongoose.Types.ObjectId.isValid(id))
+      ),
+    ];
+    if (ids.length === 0) throw new ApiError(400, 'Select at least one application.');
+    if (ids.length > BATCH_EMAIL_MAX_RECIPIENTS) {
+      throw new ApiError(
+        400,
+        `You can email up to ${BATCH_EMAIL_MAX_RECIPIENTS} applicants at once.`
+      );
+    }
+
+    const subject = sanitizeText(req.body?.subject, 140);
+    const message = sanitizeText(req.body?.message, 4000, true);
+    const adminName = sanitizeText(req.body?.adminName, 80) || 'CUEC admin';
+    if (!subject) throw new ApiError(400, 'An email subject is required.');
+    if (!message) throw new ApiError(400, 'An email message is required.');
+
+    const rawImageUrl = sanitizeText(req.body?.imageUrl, 500);
+    let imageUrl = '';
+    if (rawImageUrl) {
+      const safeUrl = sanitizeSafeImageUrl(rawImageUrl);
+      if (!safeUrl.startsWith('https://')) {
+        throw new ApiError(400, 'The design image must be an https URL.');
+      }
+      imageUrl = safeUrl;
+    }
+
+    const applications = await MemberApplicationModel.find({ _id: { $in: ids } }).lean();
+    const recipients = applications.filter(
+      (application) => application.email && isValidSafeEmail(application.email)
+    );
+    if (recipients.length === 0) {
+      throw new ApiError(400, 'None of the selected applications has a valid email address.');
+    }
+
+    const result = await sendApplicationBatchEmail(recipients, {
+      subject,
+      message,
+      imageUrl,
+      adminName,
+    });
+
+    await logActivity({
+      kind: 'email',
+      status: result.sent > 0 ? 'sent' : 'failed',
+      message:
+        result.sent > 0
+          ? `${adminName} emailed ${result.sent} applicant${result.sent === 1 ? '' : 's'}: ${result.subject}${result.failed > 0 ? ` (${result.failed} failed)` : ''}`
+          : `${adminName} could not email ${result.total} applicant${result.total === 1 ? '' : 's'}`,
+      recipient: result.total === 1 ? recipients[0].email : `${result.total} applicants`,
+      subject: result.subject,
+      actor: adminName,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    if (result.sent === 0) {
+      throw new ApiError(
+        502,
+        'No email could be sent. Check the mail configuration and try again.'
+      );
+    }
+    res.json({
+      sent: result.sent,
+      failed: result.failed,
+      total: result.total,
+      subject: result.subject,
+    });
   })
 );
 

@@ -1,6 +1,7 @@
 import { emailFrom, resendApiKey, siteUrl } from './config.mjs';
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+const RESEND_BATCH_ENDPOINT = 'https://api.resend.com/emails/batch';
 
 function escapeHtml(value) {
   return String(value || '')
@@ -26,6 +27,38 @@ async function sendEmail({ to, subject, html }) {
   } catch {
     // Email is best-effort: a failure must never fail a registration.
     return { sent: false, reason: 'network' };
+  }
+}
+
+/**
+ * Sends up to 100 messages in one Resend batch call. Returns one result per
+ * message, in the same order.
+ */
+async function sendEmailBatch(messages) {
+  if (!resendApiKey || messages.length === 0) {
+    return messages.map(() => ({ sent: false, reason: 'email-not-configured' }));
+  }
+
+  try {
+    const response = await fetch(RESEND_BATCH_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(
+        messages.map((message) => ({
+          from: emailFrom,
+          to: [message.to],
+          subject: message.subject,
+          html: message.html,
+        }))
+      ),
+    });
+    const result = { sent: response.ok, status: response.status };
+    return messages.map(() => result);
+  } catch {
+    return messages.map(() => ({ sent: false, reason: 'network' }));
   }
 }
 
@@ -216,6 +249,58 @@ export async function sendApplicationAdminMessageEmail(
     html: wrap('Message from the CU Esports Club team', bodyLines, '#22d3ee'),
   });
   return { ...result, subject: safeSubject };
+}
+
+/**
+ * Batch announcement from an admin to many applicants. One email per
+ * applicant (each carries that applicant's name and serial number) with an
+ * optional admin-uploaded design image above the shared text.
+ */
+export async function sendApplicationBatchEmail(
+  applications,
+  { subject, message, imageUrl, adminName }
+) {
+  const safeSubject = subject || 'Announcement from CU Esports Club';
+  const recipients = (applications || []).filter((application) => application?.email);
+  if (recipients.length === 0) {
+    return { subject: safeSubject, total: 0, sent: 0, failed: 0 };
+  }
+
+  const imageBlock = imageUrl
+    ? `<div style="margin:0 0 16px"><img src="${escapeHtml(imageUrl)}" alt="CU Esports Club" width="512" style="display:block;width:100%;max-width:512px;height:auto;border:1px solid #1e293b;border-radius:12px" /></div>`
+    : '';
+  const senderLine = adminName
+    ? `<p style="margin:14px 0 0;font-size:12px;color:#94a3b8">Sent by <strong style="color:#e2e8f0">${escapeHtml(adminName)}</strong> · CU Esports Club admin team</p>`
+    : '';
+
+  const messages = recipients.map((application) => ({
+    to: application.email,
+    subject: safeSubject,
+    html: wrap(
+      'Announcement from the CU Esports Club team',
+      [
+        imageBlock,
+        nameBlock(application.fullName, '#22d3ee'),
+        serialBlock('Application serial number', application.memberCode, '#22d3ee'),
+        `<div style="margin:0 0 14px;padding:14px 16px;background:#05090e;border:1px solid #1e293b;border-radius:10px;font-size:14px;line-height:1.65;color:#e2e8f0;white-space:pre-line">${escapeHtml(message)}</div>`,
+        senderLine,
+      ].filter(Boolean),
+      '#22d3ee'
+    ),
+  }));
+
+  const BATCH_SIZE = 100;
+  let sent = 0;
+  let failed = 0;
+  for (let index = 0; index < messages.length; index += BATCH_SIZE) {
+    const results = await sendEmailBatch(messages.slice(index, index + BATCH_SIZE));
+    for (const result of results) {
+      if (result.sent) sent += 1;
+      else failed += 1;
+    }
+  }
+
+  return { subject: safeSubject, total: recipients.length, sent, failed };
 }
 
 export function sendRegistrationRejectedEmail(tournament, registration) {
