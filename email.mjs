@@ -16,6 +16,21 @@ function escapeHtml(value) {
     .replace(/[^\x00-\x7F]/gu, (char) => `&#${char.codePointAt(0)};`);
 }
 
+const URL_PATTERN = /https?:\/\/[^\s<>"']+/gi;
+
+/**
+ * Turns plain http(s) URLs in already-escaped text into clickable links. A
+ * trailing period, comma or closing bracket stays outside the link.
+ */
+function linkifyEscapedHtml(escapedText) {
+  return String(escapedText || '').replace(URL_PATTERN, (match) => {
+    const trailing = (match.match(/[.,;:!?)\]]+$/) || [''])[0];
+    const url = trailing ? match.slice(0, -trailing.length) : match;
+    if (!url) return match;
+    return `<a href="${url}" style="color:#0e7490;text-decoration:underline;word-break:break-all">${url}</a>${trailing}`;
+  });
+}
+
 async function sendEmail({ to, subject, html }) {
   if (!resendApiKey || !to) return { sent: false, reason: 'email-not-configured' };
 
@@ -383,7 +398,7 @@ function csvRecipientHtml(recipient, message, adminName) {
     ${logoBlock()}
     <p style="margin:0 0 24px;font-size:13px;color:#6b7280">CU Esports Club</p>
     <p style="margin:0 0 16px;color:#374151">${greeting}</p>
-    <div style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#374151;white-space:pre-line">${escapeHtml(fillPlaceholders(message, recipient))}</div>
+    <div style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#374151;white-space:pre-line;word-break:break-word">${linkifyEscapedHtml(escapeHtml(fillPlaceholders(message, recipient)))}</div>
     ${details}
     <p style="margin:0;color:#111827">Best regards,<br>CU Esports Club</p>
     ${senderLine}
