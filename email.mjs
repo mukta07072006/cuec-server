@@ -341,6 +341,88 @@ export async function sendApplicationAdminMessageEmail(
   return { ...result, subject: safeSubject };
 }
 
+/* ---------------------- CSV mail portal (free list) ---------------------- */
+
+const PLACEHOLDER_PATTERN = /\{\{\s*(name|code|email|position|wing|wing2|phone)\s*\}\}|\{\s*(name|code|email|position|wing|wing2|phone)\s*\}/gi;
+
+function fillPlaceholders(template, recipient) {
+  const values = {
+    name: recipient?.name || '',
+    code: recipient?.code || '',
+    email: recipient?.email || '',
+    position: recipient?.position || '',
+    wing: recipient?.wing1 || '',
+    wing2: recipient?.wing2 || '',
+    phone: recipient?.phone || '',
+  };
+  return String(template || '').replace(PLACEHOLDER_PATTERN, (_match, a, b) =>
+    values[String(a || b).toLowerCase()] ?? ''
+  );
+}
+
+function csvRecipientHtml(recipient, message, adminName) {
+  const greeting = recipient.name ? `Hi ${escapeHtml(recipient.name)},` : 'Hello,';
+  const detailRow = (label, value) =>
+    value
+      ? `<tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#6b7280;width:140px;vertical-align:top">${label}</td><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#111827">${escapeHtml(value)}</td></tr>`
+      : '';
+  const details =
+    recipient.code || recipient.position || recipient.wing1
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;font-size:14px;margin:0 0 24px">
+          ${detailRow('Applicant code', recipient.code)}
+          ${detailRow('Position', recipient.position)}
+          ${detailRow('1st preferred wing', recipient.wing1)}
+          ${detailRow('2nd preferred wing', recipient.wing2)}
+        </table>`
+      : '';
+  const senderLine = adminName
+    ? `<p style="margin:16px 0 0;font-size:12px;color:#6b7280">Sent by <strong style="color:#111827">${escapeHtml(adminName)}</strong> &middot; CU Esports Club admin team</p>`
+    : '';
+
+  return emailShell(`
+    ${logoBlock()}
+    <p style="margin:0 0 24px;font-size:13px;color:#6b7280">CU Esports Club</p>
+    <p style="margin:0 0 16px;color:#374151">${greeting}</p>
+    <div style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#374151;white-space:pre-line">${escapeHtml(fillPlaceholders(message, recipient))}</div>
+    ${details}
+    <p style="margin:0;color:#111827">Best regards,<br>CU Esports Club</p>
+    ${senderLine}
+    <p style="margin:12px 0 0;font-size:12px;color:#9ca3af"><a href="${escapeHtml(siteUrl)}" style="color:#6b7280">${escapeHtml(siteUrl)}</a></p>
+  `);
+}
+
+/**
+ * Sends one editable template to a free list of recipients from an uploaded
+ * CSV (applicant code, name, email, position, phone, wings). Placeholders in
+ * the subject and the message are filled per recipient.
+ */
+export async function sendCsvRecipientsEmail(recipients, { subject, message, adminName }) {
+  const safeSubject = subject || 'Message from CU Esports Club';
+  const list = (recipients || []).filter((recipient) => recipient?.email);
+  if (list.length === 0) {
+    return { total: 0, sent: 0, failed: 0 };
+  }
+
+  const messages = list.map((recipient) => ({
+    to: recipient.email,
+    subject: fillPlaceholders(safeSubject, recipient) || safeSubject,
+    html: csvRecipientHtml(recipient, message, adminName),
+  }));
+
+  const BATCH_SIZE = 100;
+  let sent = 0;
+  let failed = 0;
+  for (let index = 0; index < messages.length; index += BATCH_SIZE) {
+    const results = await sendEmailBatch(messages.slice(index, index + BATCH_SIZE));
+    for (const result of results) {
+      if (result.sent) sent += 1;
+      else failed += 1;
+    }
+  }
+
+  return { total: list.length, sent, failed };
+}
+
 /**
  * Batch announcement from an admin to many applicants. One email per
  * applicant (each carries that applicant's name and serial number) with an

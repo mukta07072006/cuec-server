@@ -15,6 +15,7 @@ import { ApiError, asyncHandler, rateLimit, requireAdmin, requireApiKey } from '
 import {
   sendApplicationAdminMessageEmail,
   sendApplicationApprovedBatchEmail,
+  sendCsvRecipientsEmail,
   sendApplicationApprovedEmail,
   sendApplicationBatchEmail,
   sendApplicationReceivedEmail,
@@ -543,6 +544,73 @@ adminApplicationsRouter.post(
       failed: emailResult.failed,
       skipped: applications.length - toApprove.length,
     });
+  })
+);
+
+const MAIL_CSV_MAX_RECIPIENTS = 500;
+
+/**
+ * Sends an editable email template to the recipients of an uploaded CSV, such
+ * as the applicants whose interview is not done yet. Nothing is saved to the
+ * database: the file is the source of truth.
+ */
+adminApplicationsRouter.post(
+  '/mail-csv',
+  requireApiKey,
+  requireAdmin,
+  rateLimit('application-mail-csv', 6, 60_000),
+  asyncHandler(async (req, res) => {
+    const rawRecipients = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
+    if (rawRecipients.length === 0) throw new ApiError(400, 'Upload a CSV with at least one row.');
+    if (rawRecipients.length > MAIL_CSV_MAX_RECIPIENTS) {
+      throw new ApiError(400, `You can email up to ${MAIL_CSV_MAX_RECIPIENTS} rows at once.`);
+    }
+
+    const seen = new Set();
+    const recipients = [];
+    for (const row of rawRecipients) {
+      const email = sanitizeText(row?.email, 160).toLowerCase();
+      if (!isValidSafeEmail(email) || seen.has(email)) continue;
+      seen.add(email);
+      recipients.push({
+        email,
+        code: sanitizeText(row?.code, 80),
+        name: sanitizeText(row?.name, 120),
+        position: sanitizeText(row?.position, 80),
+        phone: sanitizeText(row?.phone, 40),
+        wing1: sanitizeText(row?.wing1, 80),
+        wing2: sanitizeText(row?.wing2, 80),
+      });
+    }
+    if (recipients.length === 0) {
+      throw new ApiError(400, 'No row has a valid email address.');
+    }
+
+    const subject = sanitizeText(req.body?.subject, 140);
+    const message = sanitizeText(req.body?.message, 4000, true);
+    const adminName = sanitizeText(req.body?.adminName, 80) || 'CUEC admin';
+    if (!subject) throw new ApiError(400, 'An email subject is required.');
+    if (!message) throw new ApiError(400, 'An email message is required.');
+
+    const result = await sendCsvRecipientsEmail(recipients, { subject, message, adminName });
+
+    await logActivity({
+      kind: 'email',
+      status: result.sent > 0 ? 'sent' : 'failed',
+      message:
+        result.sent > 0
+          ? `${adminName} emailed ${result.sent} CSV recipient${result.sent === 1 ? '' : 's'}: ${subject}${result.failed > 0 ? ` (${result.failed} failed)` : ''}`
+          : `${adminName} could not email ${result.total} CSV recipient${result.total === 1 ? '' : 's'}`,
+      recipient: `${result.total} CSV rows`,
+      subject,
+      actor: adminName,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    if (result.sent === 0) {
+      throw new ApiError(502, 'No email could be sent. Check the mail configuration and try again.');
+    }
+    res.json(result);
   })
 );
 
